@@ -102,14 +102,16 @@ pipeline {
                     // Rapport complet (HIGH + CRITICAL), archive pour le rapport technique
                     sh """
                         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-                          -v \$PWD/${REPORTS_DIR}:/out aquasec/trivy:0.56.0 image \
+                          -v trivy-cache:/root/.cache/trivy \
+                          -v \$PWD/${REPORTS_DIR}:/out aquasec/trivy:0.56.0 image --skip-db-update \
                           --severity HIGH,CRITICAL --ignore-unfixed \
                           --format table -o /out/trivy-report.txt ${FULL_IMAGE} || true
                     """
                     // Politique : toute vulnerabilite CRITICAL corrigeable bloque la publication
                     sh """
                         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-                          aquasec/trivy:0.56.0 image \
+                          -v trivy-cache:/root/.cache/trivy \
+                          aquasec/trivy:0.56.0 image --skip-db-update \
                           --severity CRITICAL --ignore-unfixed --exit-code 1 ${FULL_IMAGE}
                     """
                 }
