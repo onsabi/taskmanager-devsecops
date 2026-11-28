@@ -1,4 +1,5 @@
-target/
+target/*
+!target/taskmanager-1.0.0.jar
 .git/
 .github/
 *.md
