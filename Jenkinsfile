@@ -146,7 +146,7 @@ pipeline {
 
         stage('Deploiement Kubernetes (Minikube)') {
             when {
-                branch 'main'
+                expression { env.GIT_BRANCH?.endsWith('main') }
             }
             steps {
                 withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
@@ -163,7 +163,7 @@ pipeline {
 
         stage('OWASP ZAP - Test dynamique (DAST)') {
             when {
-                branch 'main'
+             expression { env.GIT_BRANCH?.endsWith('main') }   
             }
             steps {
                 withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
