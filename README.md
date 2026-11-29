@@ -1,208 +1,145 @@
-# Task Manager – Mini-projet DevSecOps
+# Task Manager DevSecOps
 
-Application Java / Spring Boot de gestion des tâches, avec une chaîne CI/CD sécurisée :
-**GitHub → Jenkins → Maven → SonarQube → OWASP Dependency-Check → Docker → Trivy → Docker Hub → Kubernetes (Minikube) → OWASP ZAP**.
+Application de gestion de tâches (Spring Boot 3.5.16, Java 21) avec une chaîne CI/CD DevSecOps complète : tests, analyse statique, analyse des dépendances, scan d'image, publication Docker Hub, déploiement Kubernetes (Minikube) et test dynamique OWASP ZAP.
 
----
+Projet réalisé dans le cadre du mini-projet DevSecOps (ISET, 3e année RSI, 2026-2027).
 
-## 1. Architecture
+## Architecture
 
 ```
-Développeur ── push ──► GitHub ── webhook ──► Jenkins
-                                              │
-            ┌─────────────────────────────────┤
-            ▼                                 ▼
-   Maven build + tests (JUnit / JaCoCo)   SonarQube (SAST, Quality Gate)
-            │
-            ▼
-   OWASP Dependency-Check (CVE des dépendances)
-            │
-            ▼
-   Docker build (Dockerfile multi-étapes, utilisateur non-root)
-            │
-            ▼
-   Trivy (scan de l'image, échec sur CRITICAL)
-            │
-            ▼
-   Docker Hub (push de l'image validée)
-            │
-            ▼
-   Kubernetes / Minikube (Deployment + Service, probes, ressources)
-            │
-            ▼
-   OWASP ZAP baseline (DAST sur l'application déployée)
+GitHub ──push──> Jenkins (taskmanager-pipeline)
+                   │
+                   ├─ Checkout SCM
+                   ├─ Build & Tests unitaires (Maven, JUnit 5, JaCoCo)
+                   ├─ SonarQube (analyse SAST + Quality Gate)
+                   ├─ OWASP Dependency-Check (CVE des dépendances)
+                   ├─ Construction Docker (image eclipse-temurin:21-jre-alpine)
+                   ├─ Trivy (scan de l'image, vulnérabilités CRITICAL bloquantes)
+                   ├─ Publication Docker Hub (onsabi/taskmanager)
+                   ├─ Déploiement Kubernetes (Minikube, 2 réplicas)
+                   └─ OWASP ZAP baseline (DAST, non bloquant)
 ```
 
-### API REST
+Les étapes SonarQube, Dependency-Check, Trivy et ZAP produisent des rapports archivés dans le build Jenkins.
 
-| Méthode | Route            | Description                    | Réponse        |
-|---------|------------------|--------------------------------|----------------|
-| GET     | `/api/tasks`     | Liste des tâches               | 200            |
-| GET     | `/api/tasks/{id}`| Détail d'une tâche             | 200 / 404      |
-| POST    | `/api/tasks`     | Création d'une tâche           | 201 / 400      |
-| PUT     | `/api/tasks/{id}`| Modification d'une tâche       | 200 / 400 / 404|
-| DELETE  | `/api/tasks/{id}`| Suppression d'une tâche        | 204 / 404      |
-| GET     | `/actuator/health/liveness` | Probe de vivacité   | 200            |
-| GET     | `/actuator/health/readiness`| Probe de disponibilité | 200         |
+## Prérequis
 
-Exemple de corps de requête :
-
-```json
-{ "title": "Rédiger le rapport", "description": "Chapitre sécurité", "done": false }
-```
-
----
-
-## 2. Prérequis
-
-- Ubuntu / Linux
-- JDK 21, Maven 3.9+
+- Java 21 et Maven 3.9 (pour lancer les tests en local)
 - Docker
-- Minikube et kubectl
-- Jenkins (avec les plugins : Pipeline, Git, GitHub, SonarQube Scanner, OWASP Dependency-Check, HTML Publisher, JaCoCo, JUnit, Docker Pipeline, Kubernetes CLI)
-- Un compte Docker Hub et un compte GitHub
-- SonarQube (conteneur Docker recommandé) et une clé NVD (https://nvd.nist.gov/developers/request-an-api-key)
+- Jenkins (avec les plugins Pipeline, Git, JaCoCo, HTML Publisher, JUnit, SonarQube Scanner, OWASP Dependency-Check)
+- SonarQube (version communautaire) accessible sur `localhost:9000`
+- Minikube (driver docker) et kubectl
+- Un compte Docker Hub avec un token d'accès (Read & Write)
 
----
-
-## 3. Exécution locale
+## Installation et lancement en local
 
 ```bash
-# Compiler, tester, générer les rapports de couverture
-mvn clean verify
-
-# Lancer l'application
-mvn spring-boot:run
-
-# Tester l'API
-curl -s -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
-     -d '{"title":"Test","description":"","done":false}'
-curl -s localhost:8080/api/tasks
+git clone https://github.com/onsabi/taskmanager-devsecops.git
+cd taskmanager-devsecops
+mvn clean verify          # compile, tests unitaires, couverture JaCoCo
+java -jar target/taskmanager-1.0.0.jar
 ```
 
-## 4. Conteneurisation
+L'application écoute sur le port 8080. Le endpoint de santé est `/actuator/health`.
+
+## Tests
+
+- 13 tests unitaires et d'intégration (JUnit 5, Mockito, Spring Boot Test) : `TaskServiceTest` (7) et `TaskControllerTest` (6).
+- Couverture JaCoCo (dernier build) : 96 % des instructions, 100 % des branches, 94 % des lignes.
+
+## Conteneurisation
+
+Le Dockerfile utilise une image de base `eclipse-temurin:21-jre-alpine` et :
+
+- exécute l'application avec un utilisateur non root (UID/GID 10001) ;
+- lance la JVM avec `-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError` ;
+- n'embarque que le jar produit par Maven (voir `.dockerignore`).
 
 ```bash
-docker build -t onsabi/taskmanager:1.0.0 .
-docker run --rm -p 8080:8080 onsabi/taskmanager:1.0.0
-curl -s localhost:8080/actuator/health/readiness
+mvn clean package -DskipTests
+docker build -t onsabi/taskmanager:local .
+docker run --rm -p 8080:8080 onsabi/taskmanager:local
 ```
 
-Choix du Dockerfile :
-- **Build multi-étapes** : Maven compile dans une image `maven`, seul le JAR est copié dans l'image finale.
-- **Image d'exécution minimale** : `eclipse-temurin:21-jre-alpine` (JRE seul, sans Maven ni JDK).
-- **Utilisateur non-root** (UID 10001) et système de fichiers en lecture seule côté Kubernetes.
-- **Limites mémoire respectées** par la JVM (`MaxRAMPercentage`).
+## Pipeline Jenkins
 
-## 5. Déploiement sur Minikube
+Le Jenkinsfile à la racine décrit toutes les étapes. Les credentials attendus dans Jenkins (Manage Jenkins > Credentials) sont :
+
+| ID | Type | Usage |
+|---|---|---|
+| `dockerhub-creds` | Username with password | Publication sur Docker Hub |
+| `sonar-token` | Secret text | Authentification SonarQube |
+| `nvd-api-key` | Secret text | Clé NVD pour Dependency-Check (recommandée) |
+| `kubeconfig` | Secret file | Accès au cluster Minikube |
+
+Le serveur SonarQube doit être configuré dans Jenkins sous le nom `SonarQube`.
+
+Les branches `main` et `develop` sont construites. La publication Docker Hub est faite pour les deux ; le déploiement Kubernetes et le scan ZAP ne sont lancés que sur `main`.
+
+## Sécurité
+
+### Analyse statique (SonarQube)
+
+Le Quality Gate est vérifié directement par Maven (`-Dsonar.qualitygate.wait=true`). Aucun webhook n'est utilisé : Jenkins attend le résultat de l'analyse.
+
+### Dépendances (OWASP Dependency-Check)
+
+- Échec du build à partir d'un CVSS de 7.
+- Les analyseurs RetireJS, NodeAudit et OSS Index sont désactivés (projet Maven/Java uniquement).
+- Les faux positifs et les vulnérabilités sans correctif disponible sont listés dans `dependency-check-suppressions.xml`, chacun avec une date d'expiration (30/06/2027) et une justification.
+
+### Image Docker (Trivy)
+
+- Trivy 0.56.0 est exécuté hors ligne : les bases de données sont stockées dans le volume Docker `trivy-cache` et la mise à jour est désactivée (`--skip-db-update`).
+- Les bases ont été téléchargées depuis le miroir public AWS ECR (`public.ecr.aws/aquasecurity/trivy-db` et `trivy-java-db`), car `ghcr.io` était inaccessible depuis la VM.
+- La première passe (HIGH, CRITICAL) est informative. La seconde passe (CRITICAL, `--exit-code 1`) est bloquante.
+- Les CVE sans correctif compatible avec la ligne Spring Boot 3.5 sont listées dans `.trivyignore`, avec la justification et une date de réévaluation (30/06/2027).
+
+### Test dynamique (OWASP ZAP)
+
+Le scan `zap-baseline.py` cible `http://<IP Minikube>:30080/actuator/health` (service NodePort). Le résultat est non bloquant. Le dernier scan a donné 0 FAIL, 3 WARN et 65 PASS. Les avertissements concernent les en-têtes `X-Content-Type-Options` et `Cross-Origin-Resource-Policy`, et le cache des réponses.
+
+## Déploiement Kubernetes
+
+Les manifests sont dans le dossier `k8s/` :
+
+- `deployment.yaml` : 2 réplicas, image `DOCKER_IMAGE_PLACEHOLDER` (remplacée par Jenkins avec `sed`), limites de ressources, `startupProbe`, `readinessProbe` et `livenessProbe` sur `/actuator/health`, conteneur non root, système de fichiers en lecture seule (le dossier `/tmp` est un `emptyDir`).
+- `service.yaml` : service NodePort 30080.
+
+Déploiement manuel :
 
 ```bash
 minikube start --driver=docker
-minikube image load onsabi/taskmanager:1.0.0      # ou utiliser l'image Docker Hub
-kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
-kubectl get pods -l app=taskmanager
+kubectl apply -f k8s/deployment.yaml   # après remplacement de l'image
+kubectl apply -f k8s/service.yaml
+kubectl rollout status deployment/taskmanager
 minikube service taskmanager --url
 ```
 
-Le `Deployment` définit :
-- 2 réplicas, ressources `requests` / `limits` (CPU et mémoire) ;
-- une **readinessProbe** et une **livenessProbe** sur `/actuator/health/*` ;
-- un `securityContext` restrictif : `runAsNonRoot`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `capabilities: drop ALL`, profil seccomp `RuntimeDefault`.
+## Structure du dépôt
 
-Le `Service` est de type `NodePort` (port 30080) pour l'accès depuis l'hôte.
+```
+├── src/                          Code source et tests
+├── k8s/                          Manifests Kubernetes
+├── Dockerfile                    Image de l'application
+├── .dockerignore
+├── Jenkinsfile                   Pipeline CI/CD
+├── pom.xml                       Dépendances Maven et plugins (JaCoCo, Dependency-Check)
+├── dependency-check-suppressions.xml
+├── .trivyignore
+└── README.md
+```
 
----
+## Difficultés rencontrées
 
-## 6. Pipeline Jenkins
+- **Accès réseau à Trivy et Docker Hub** : `ghcr.io` inaccessible, puis erreur DNS sur la VM. Solution : base Trivy téléchargée et importée dans un volume, et redémarrage du résolveur DNS.
+- **Conditions de branche** : la directive `branch` ne fonctionne pas dans un job pipeline classique. Remplacée par `expression { env.GIT_BRANCH?.endsWith('main') }`.
+- **Probes Kubernetes** : la liveness probe tuait le conteneur pendant le démarrage de Spring Boot. Corrigé par une `startupProbe` et des délais adaptés.
+- **Cible ZAP** : `minikube service` n'est pas disponible pour l'utilisateur `jenkins`. Remplacé par `kubectl` (IP du nœud et nodePort).
+- **Credentials sensibles** : le kubeconfig n'est jamais versionné ; il est stocké dans Jenkins comme credential de type Secret file et les copies locales sont supprimées.
 
-Le fichier `Jenkinsfile` est versionné avec le projet. Étapes :
+## Limites connues
 
-| # | Étape | Outil | Effet en cas d'échec |
-|---|-------|-------|----------------------|
-| 1 | Checkout | Git | — |
-| 2 | Build & tests unitaires | Maven, JUnit, JaCoCo | Pipeline arrêté |
-| 3 | Analyse du code | SonarQube | — |
-| 4 | Quality Gate | SonarQube | Pipeline arrêté |
-| 5 | Analyse des dépendances | OWASP Dependency-Check | Pipeline arrêté si CVSS ≥ 7 |
-| 6 | Construction Docker | Docker | Pipeline arrêté |
-| 7 | Scan de l'image | Trivy | Pipeline arrêté si CRITICAL corrigeable |
-| 8 | Publication | Docker Hub | — (uniquement `main` / `develop`) |
-| 9 | Déploiement | kubectl / Minikube | Pipeline arrêté (uniquement `main`) |
-| 10 | Test dynamique | OWASP ZAP | Non bloquant : rapport à analyser |
-
-### Credentials Jenkins à créer
-
-| ID | Type | Usage |
-|----|------|-------|
-| `dockerhub-creds` | Username + password | Connexion et push Docker Hub |
-| `sonar-token` | Secret text | Analyse SonarQube |
-| `nvd-api-key` | Secret text | Mises à jour de la base NVD (Dependency-Check) |
-| `kubeconfig` | Secret file | Déploiement sur Minikube |
-
-Le serveur SonarQube doit être déclaré dans Jenkins sous le nom **`SonarQube`**, et l'outil Maven sous le nom **`Maven-3.9`**.
-
-Le webhook GitHub pointe vers `http://<jenkins>/github-webhook/` (type *application/json*, événement *push*).
-
----
-
-## 7. Politique de sécurité
-
-### 7.1 Quality Gate SonarQube
-Le Quality Gate bloque la livraison si, sur le code nouveau :
-- au moins une **vulnérabilité** ou un **hotspot de sécurité** non revu est détecté ;
-- la **couverture** des tests est inférieure au seuil défini dans le Quality Gate ;
-- la **duplication** ou le **nombre de bugs** dépasse le seuil ;
-- le **rating de maintenabilité / fiabilité / sécurité** est inférieur à A.
-
-### 7.2 Dépendances (OWASP Dependency-Check)
-- Une CVE de **CVSS ≥ 7** (HIGH / CRITICAL) fait échouer le build (`failBuildOnCVSS` dans le `pom.xml`).
-- Une dépendance vulnérable doit être mise à jour ; si aucun correctif n'existe, elle est documentée et acceptée explicitement.
-
-### 7.3 Image Docker (Trivy)
-| Sévérité | Comportement | Justification |
-|----------|--------------|---------------|
-| CRITICAL (avec correctif disponible) | **Bloque** la publication | Risque d'exploitation immédiat |
-| HIGH | Rapport archivé, à corriger dans le sprint | Risque significatif mais non bloquant |
-| Sans correctif (`--ignore-unfixed`) | Ignoré | Rien à corriger côté projet |
-
-Les CVE acceptées sont listées dans un fichier `.trivyignore` avec une justification et une date de réexamen.
-
-### 7.4 Test dynamique (OWASP ZAP)
-Le scan baseline est exécuté contre l'application déployée. Il identifie notamment les en-têtes HTTP manquants, les fuites d'informations et la configuration des cookies. Un scan ZAP **ne garantit pas l'absence de vulnérabilités** : il complète les autres contrôles. Les alertes Medium et High sont analysées dans le rapport technique.
-
-### 7.5 Mesures de sécurité appliquées à l'application
-- Validation des entrées (`@NotBlank`, `@Size`) ;
-- aucune trace d'exception ni message interne renvoyé au client (`server.error.include-*=never`) ;
-- conteneur non-root, système de fichiers en lecture seule, capacités Linux supprimées ;
-- secrets jamais écrits dans le dépôt : ils sont gérés dans les credentials Jenkins.
-
----
-
-## 8. Rapports produits
-
-| Outil | Rapport | Emplacement |
-|-------|---------|-------------|
-| JUnit | Résultats des tests | Onglet *Test Result* Jenkins |
-| JaCoCo | Couverture de code | `target/site/jacoco/` |
-| SonarQube | Analyse qualité et sécurité | Serveur SonarQube, projet `taskmanager-devsecops` |
-| Dependency-Check | CVE des dépendances | Onglet *OWASP Dependency-Check* / `target/dependency-check-report.html` |
-| Trivy | Vulnérabilités de l'image | `reports/trivy-report.txt` (archivé) |
-| OWASP ZAP | Alertes DAST | `reports/zap-report.html` et `zap-report.json` (archivés) |
-
----
-
-## 9. Organisation Git
-
-- Branche `main` : version stable, déclenche le déploiement complet.
-- Branche `develop` : intégration, déclenche le build, les analyses et la publication Docker Hub.
-- Branches `feature/<nom>` : développement des fonctionnalités, fusionnées dans `develop` par Pull Request.
-
-Convention de commits : messages explicites à l'impératif (`Ajoute la validation du titre`, `Corrige la suppression d'une tâche inexistante`).
-
----
-
-## 10. Limites connues
-
-- Stockage **en mémoire** : les données sont perdues au redémarrage (choix pédagogique ; à remplacer par une base de données en production).
-- Pas d'authentification sur l'API : à ajouter (Spring Security) avant toute exposition réelle.
-- Le scan ZAP est un **baseline** (passif) ; un scan *full* actif nécessite un environnement de test dédié.
+- Minikube est un cluster local : l'URL de l'application n'est accessible que depuis la machine hôte.
+- ZAP en mode baseline (scan passif et spider court), sans authentification.
+- Les avertissements d'en-têtes HTTP ZAP ne sont pas corrigés dans l'application.![alt text](image-1.png)
