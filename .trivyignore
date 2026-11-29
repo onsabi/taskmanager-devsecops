@@ -1,0 +1,9 @@
+# Risque accepte : aucune version corrigee compatible Spring Boot 3.5 confirmee au 28/11/2026.
+# Meme justification que dependency-check-suppressions.xml. A reevaluer avant le 30/06/2027.
+CVE-2026-55276
+CVE-2026-65182
+CVE-2026-65637
+CVE-2026-65905
+CVE-2026-68525
+CVE-2026-47884
+CVE-2026-47890
