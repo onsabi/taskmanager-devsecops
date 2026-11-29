@@ -111,7 +111,8 @@ pipeline {
                     sh """
                         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                           -v trivy-cache:/root/.cache/trivy \
-                          aquasec/trivy:0.56.0 image --skip-db-update \
+                              -v \$PWD:/work \
+                             aquasec/trivy:0.56.0 image --ignorefile /work/.trivyignore --skip-db-update \
                           --severity CRITICAL --ignore-unfixed --exit-code 1 ${FULL_IMAGE}
                     """
                 }
