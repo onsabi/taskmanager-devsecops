@@ -126,7 +126,7 @@ pipeline {
 
         stage('Publication Docker Hub') {
             when {
-                anyOf { branch 'main'; branch 'develop' }
+                anyOf { expression { env.GIT_BRANCH?.endsWith('main') || env.GIT_BRANCH?.endsWith('develop') } }
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
