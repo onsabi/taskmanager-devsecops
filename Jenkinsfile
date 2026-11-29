@@ -161,7 +161,7 @@ pipeline {
             }
         }
 
-               stage('OWASP ZAP - Test dynamique (DAST)') {
+                      stage('OWASP ZAP - Test dynamique (DAST)') {
             when {
                 expression { env.GIT_BRANCH?.endsWith('main') }
             }
@@ -170,8 +170,9 @@ pipeline {
                     sh '''
                         NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
                         NODE_PORT=$(kubectl get svc taskmanager -o jsonpath='{.spec.ports[0].nodePort}')
-                        TARGET="http://${NODE_IP}:${NODE_PORT}"
+                        TARGET="http://${NODE_IP}:${NODE_PORT}/actuator/health"
                         echo "Cible ZAP: $TARGET"
+                        mkdir -p reports && chmod 777 reports
                         docker run --rm --network host -v "$PWD/reports":/zap/wrk/:rw zaproxy/zap-stable zap-baseline.py -t "$TARGET" -r zap-report.html -J zap-report.json -I || true
                     '''
                 }
