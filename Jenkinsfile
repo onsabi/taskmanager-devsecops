@@ -161,28 +161,24 @@ pipeline {
             }
         }
 
-        stage('OWASP ZAP - Test dynamique (DAST)') {
+               stage('OWASP ZAP - Test dynamique (DAST)') {
             when {
-             expression { env.GIT_BRANCH?.endsWith('main') }   
+                expression { env.GIT_BRANCH?.endsWith('main') }
             }
             steps {
                 withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
-                    script {
-                        // URL de l'application deployee dans Minikube
-                        env.APP_URL = sh(script: 'minikube service taskmanager --url | head -n 1', returnStdout: true).trim()
-                        // Baseline scan : exit code 2 = alertes trouvees (non bloquant, a analyser dans le rapport)
-                        def zapStatus = sh(returnStatus: true, script: """
-                            docker run --rm --network host -v \$PWD/${REPORTS_DIR}:/zap/wrk/:rw \
-                              zaproxy/zap-stable zap-baseline.py \
-                              -t ${APP_URL} -r zap-report.html -J zap-report.json -I
-                        """)
-                        echo "ZAP baseline termine (code ${zapStatus}) - voir le rapport zap-report.html"
-                    }
+                    sh '''
+                        NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+                        NODE_PORT=$(kubectl get svc taskmanager -o jsonpath='{.spec.ports[0].nodePort}')
+                        TARGET="http://${NODE_IP}:${NODE_PORT}"
+                        echo "Cible ZAP: $TARGET"
+                        docker run --rm --network host -v "$PWD/reports":/zap/wrk/:rw zaproxy/zap-stable zap-baseline.py -t "$TARGET" -r zap-report.html -J zap-report.json -I || true
+                    '''
                 }
             }
             post {
                 always {
-                    archiveArtifacts artifacts: "${REPORTS_DIR}/zap-report.*", allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'reports/zap-report.*', allowEmptyArchive: true
                 }
             }
         }
