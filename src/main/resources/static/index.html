@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Task Manager : gestion de tâches, application Spring Boot déployée via une chaîne CI/CD DevSecOps.">
+  <title>Task Manager – DevSecOps</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <!-- Sprite d'icônes (inline, aucune ressource externe) -->
+  <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main">Aller au contenu</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="/" aria-label="Task Manager - accueil">
+        <span class="logo" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
+        <span class="brand-text"><strong>Task Manager</strong><small>DevSecOps</small></span>
+      </a>
+      <div class="topbar-actions">
+        <span id="health" class="status status-unknown" role="status" title="État de l'API (/actuator/health)">
+          <span class="dot" aria-hidden="true"></span><span id="health-text">API…</span>
+        </span>
+        <button type="button" id="theme-btn" class="icon-btn" aria-label="Changer de thème" title="Changer de thème">
+          <svg class="ico ico-moon"><use href="#i-moon"/></svg>
+          <svg class="ico ico-sun"><use href="#i-sun"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="greet">
+      <div>
+        <p class="eyebrow" id="today"></p>
+        <h1 id="greet">Bonjour</h1>
+        <p class="lead" id="summary">Chargement de vos tâches…</p>
+      </div>
+      <button type="button" id="new-btn" class="btn btn-primary btn-lg">
+        <svg class="ico"><use href="#i-plus"/></svg><span>Nouvelle tâche</span><kbd>N</kbd>
+      </button>
+    </section>
+
+    <section class="stats" aria-label="Statistiques">
+      <article class="stat stat-total">
+        <span class="stat-ico"><svg class="ico"><use href="#i-list"/></svg></span>
+        <div><p class="stat-label">Total</p><p class="stat-num" id="stat-total">0</p></div>
+      </article>
+      <article class="stat stat-todo">
+        <span class="stat-ico"><svg class="ico"><use href="#i-clock"/></svg></span>
+        <div><p class="stat-label">À faire</p><p class="stat-num" id="stat-todo">0</p></div>
+      </article>
+      <article class="stat stat-done">
+        <span class="stat-ico"><svg class="ico"><use href="#i-check"/></svg></span>
+        <div><p class="stat-label">Terminées</p><p class="stat-num" id="stat-done">0</p></div>
+      </article>
+      <article class="stat stat-progress">
+        <div class="ring" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <circle class="ring-track" cx="32" cy="32" r="26"/>
+            <circle class="ring-bar" id="ring-bar" cx="32" cy="32" r="26" stroke-dasharray="163.363" transform="rotate(-90 32 32)"/>
+          </svg>
+          <span id="ring-pct">0%</span>
+        </div>
+        <div><p class="stat-label">Progression</p><p class="stat-sub" id="progress-sub">Aucune tâche</p></div>
+      </article>
+    </section>
+
+    <section class="panel" aria-label="Liste des tâches">
+      <div class="toolbar">
+        <div class="search">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Rechercher une tâche…" aria-label="Rechercher" autocomplete="off" maxlength="100">
+          <kbd id="search-kbd">/</kbd>
+        </div>
+        <div class="seg" role="group" aria-label="Filtrer par statut">
+          <button type="button" class="seg-btn" data-filter="all">Toutes <span class="pill" id="cnt-all">0</span></button>
+          <button type="button" class="seg-btn" data-filter="todo">À faire <span class="pill" id="cnt-todo">0</span></button>
+          <button type="button" class="seg-btn" data-filter="done">Terminées <span class="pill" id="cnt-done">0</span></button>
+        </div>
+        <label class="sort">
+          <span class="sr">Trier par</span>
+          <select id="sort">
+            <option value="recent">Plus récentes</option>
+            <option value="old">Plus anciennes</option>
+            <option value="todo">À faire d'abord</option>
+            <option value="az">A → Z</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="list-state" class="state" hidden></div>
+      <ul id="task-list" class="tasks" aria-live="polite"></ul>
+
+      <div class="panel-foot" id="panel-foot">
+        <span class="muted" id="result-count"></span>
+        <div class="foot-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="export-json"><svg class="ico"><use href="#i-download"/></svg>JSON</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="export-csv"><svg class="ico"><use href="#i-download"/></svg>CSV</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-danger-text" id="clear-done"><svg class="ico"><use href="#i-trash"/></svg>Supprimer les terminées</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Pipeline : GitHub · Jenkins · SonarQube · Dependency-Check · Trivy · Docker Hub · Kubernetes · OWASP ZAP</p>
+    <p class="muted">Raccourcis : <kbd>N</kbd> nouvelle tâche · <kbd>/</kbd> rechercher · <kbd>Échap</kbd> fermer</p>
+  </footer>
+
+  <!-- Création / édition -->
+  <dialog id="task-dialog" aria-labelledby="dlg-title">
+    <form id="task-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="dlg-title">Nouvelle tâche</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <label for="title" class="lbl">Titre <span class="count" id="title-count">0/100</span></label>
+        <input id="title" type="text" maxlength="100" required autocomplete="off" placeholder="Ex. : Rédiger le rapport technique">
+
+        <label for="description" class="lbl">Description <span class="count" id="desc-count">0/500</span></label>
+        <textarea id="description" rows="4" maxlength="500" placeholder="Détails (facultatif)"></textarea>
+
+        <label class="switch">
+          <input id="done" type="checkbox">
+          <span class="track"><span class="thumb"></span></span>
+          <span>Marquer comme terminée</span>
+        </label>
+
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" data-close>Annuler</button>
+        <button type="submit" class="btn btn-primary" id="submit-btn">Ajouter</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Confirmation -->
+  <dialog id="confirm-dialog" aria-labelledby="cf-title">
+    <div class="dlg-body">
+      <h2 id="cf-title">Confirmer</h2>
+      <p id="cf-text" class="muted"></p>
+    </div>
+    <footer class="dlg-foot">
+      <button type="button" class="btn" id="cf-cancel">Annuler</button>
+      <button type="button" class="btn btn-danger" id="cf-ok">Supprimer</button>
+    </footer>
+  </dialog>
+
+  <div id="toasts" class="toasts" role="region" aria-label="Notifications"></div>
+</body>
+</html>
